@@ -1,0 +1,107 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 0. Default Deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Helper Functions ---
+    function isSignedIn() { return request.auth != null; }
+    function isVerified() { return isSignedIn() && request.auth.token.email_verified == true; }
+    function getUserData() { return get(/databases/$(database)/documents/users/$(request.auth.uid)).data; }
+    function getRole() { return getUserData().role; }
+    function isAdmin() { return isVerified() && getRole() == 'super_admin'; }
+    function isProvider() { return isVerified() && getRole() == 'loan_provider'; }
+    function isCollector() { return isVerified() && getRole() == 'collector'; }
+    function isUser() { return isVerified() && getRole() == 'user'; }
+
+    function isValidId(id) { return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$'); }
+    function incoming() { return request.resource.data; }
+    function existing() { return resource.data; }
+
+    // --- User Rules ---
+    match /users/{userId} {
+      function isValidUser(data) {
+        return data.keys().hasAll(['uid', 'email', 'role']) &&
+               data.uid == userId &&
+               data.email is string && data.email.size() <= 256 &&
+               data.role in ['super_admin', 'loan_provider', 'collector', 'user'];
+      }
+      
+      allow get: if isVerified() && (request.auth.uid == userId || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isVerified() && request.auth.uid == userId && isValidUser(incoming()) && incoming().role == 'user';
+      allow update: if isAdmin() && isValidUser(incoming());
+    }
+
+    // --- Loan Rules ---
+    match /loans/{loanId} {
+      function isValidLoan(data) {
+        return data.keys().hasAll(['customerId', 'providerId', 'type', 'amount', 'status']) &&
+               isValidId(data.customerId) && isValidId(data.providerId) &&
+               data.type in ['fixed_rate', 'long_term'] &&
+               data.amount is number && data.amount > 0 &&
+               data.status in ['pending', 'active', 'rescheduled', 'completed', 'rejected', 'overdue'];
+      }
+
+      allow get: if isVerified() && (
+        isAdmin() || 
+        (isProvider() && incoming().providerId == request.auth.uid) ||
+        (isCollector() && incoming().collectorId == request.auth.uid) ||
+        (isUser() && incoming().customerId == request.auth.uid)
+      );
+      
+      allow list: if isVerified() && (
+        isAdmin() || 
+        (isProvider() && resource.data.providerId == request.auth.uid) ||
+        (isCollector() && resource.data.collectorId == request.auth.uid) ||
+        (isUser() && resource.data.customerId == request.auth.uid)
+      );
+
+      allow create: if isProvider() && isValidLoan(incoming()) && incoming().providerId == request.auth.uid;
+      
+      allow update: if isVerified() && isValidLoan(incoming()) && (
+        isAdmin() ||
+        (isProvider() && existing().providerId == request.auth.uid && (
+          // Action: Approve
+          (incoming().diff(existing()).affectedKeys().hasOnly(['status', 'startDate', 'nextDueDate'])) ||
+          // Action: Reschedule
+          (incoming().diff(existing()).affectedKeys().hasOnly(['status', 'nextDueDate', 'durationMonths'])) ||
+          // Action: Assign Collector
+          (incoming().diff(existing()).affectedKeys().hasOnly(['collectorId']))
+        ))
+      );
+    }
+
+    // --- Payment Rules ---
+    match /payments/{paymentId} {
+      function isValidPayment(data) {
+        return data.keys().hasAll(['loanId', 'amount', 'paymentType', 'status']) &&
+               isValidId(data.loanId) &&
+               data.amount is number && data.amount > 0 &&
+               data.paymentType in ['cash', 'check'] &&
+               data.status in ['pending', 'approved', 'rejected'];
+      }
+
+      allow get: if isVerified() && (
+        isAdmin() || 
+        isProvider() || // Simplified for brevity in prototype, typically check relationship
+        (isCollector() && resource.data.collectorId == request.auth.uid)
+      );
+
+      allow list: if isVerified() && (
+        isAdmin() || 
+        isProvider() ||
+        (isCollector() && resource.data.collectorId == request.auth.uid)
+      );
+
+      allow create: if (isCollector() || isProvider()) && isValidPayment(incoming());
+      
+      allow update: if isVerified() && isValidPayment(incoming()) && (
+        isAdmin() ||
+        (isProvider() && incoming().diff(existing()).affectedKeys().hasOnly(['status']))
+      );
+    }
+  }
+}

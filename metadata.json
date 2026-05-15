@@ -1,0 +1,8 @@
+{
+  "name": "Serendix - Smart Loan Management",
+  "description": "A comprehensive loan management system designed for Sri Lankan financial providers. Features NIC-based user tracking, customizable loan types (daily/monthly), and automated installment scheduling.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

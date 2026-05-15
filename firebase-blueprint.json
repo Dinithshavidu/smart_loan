@@ -1,0 +1,95 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "User profile with role-based access control information.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "email": { "type": "string" },
+        "displayName": { "type": "string" },
+        "role": { "type": "string", "enum": ["super_admin", "loan_provider", "collector", "user"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "providerId": { "type": "string", "description": "The ID of the loan provider if role is collector or user" }
+      },
+      "required": ["uid", "email", "role"]
+    },
+    "Loan": {
+      "title": "Loan",
+      "description": "Loan record containing terms, status, and repayment schedule.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "customerId": { "type": "string" },
+        "providerId": { "type": "string" },
+        "collectorId": { "type": "string" },
+        "type": { "type": "string", "enum": ["fixed_rate", "long_term"] },
+        "amount": { "type": "number" },
+        "interestRate": { "type": "number" },
+        "durationMonths": { "type": "integer" },
+        "status": { "type": "string", "enum": ["pending", "active", "rescheduled", "completed", "rejected"] },
+        "remainingBalance": { "type": "number" },
+        "startDate": { "type": "string", "format": "date-time" },
+        "nextDueDate": { "type": "string", "format": "date-time" },
+        "riskScore": { "type": "number" },
+        "installmentsTotal": { "type": "integer" },
+        "installmentsPaid": { "type": "integer" }
+      },
+      "required": ["customerId", "providerId", "type", "amount", "status"]
+    },
+    "Payment": {
+      "title": "Payment",
+      "description": "A payment record associated with a loan.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "loanId": { "type": "string" },
+        "collectorId": { "type": "string" },
+        "amount": { "type": "number" },
+        "paymentType": { "type": "string", "enum": ["cash", "check"] },
+        "checkDetails": {
+          "type": "object",
+          "properties": {
+            "checkNumber": { "type": "string" },
+            "bankName": { "type": "string" },
+            "checkDate": { "type": "string" }
+          }
+        },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["loanId", "amount", "paymentType", "status"]
+    },
+    "AuditLog": {
+      "title": "Audit Log",
+      "description": "System audit logs for tracking actions.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "action": { "type": "string" },
+        "resourceType": { "type": "string" },
+        "resourceId": { "type": "string" },
+        "timestamp": { "type": "string", "format": "date-time" },
+        "details": { "type": "string" }
+      }
+    }
+  },
+  "firestore": {
+    "users": {
+      "schema": "User",
+      "description": "Store application users and their roles."
+    },
+    "loans": {
+      "schema": "Loan",
+      "description": "Store all loan records."
+    },
+    "payments": {
+      "schema": "Payment",
+      "description": "Store payment records linked to loans."
+    },
+    "audit_logs": {
+      "schema": "AuditLog",
+      "description": "System-wide audit trail."
+    }
+  }
+}
